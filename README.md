@@ -152,7 +152,9 @@ ownership state have not changed.
 
 The optional `@ai-session-name-fork-key` binding opens a new window for a branch.
 Claude and Pi ask for the branch name in a tmux popup; input is read literally
-and an empty name cancels. Pi requires a real session ID instead of falling back
+and an empty name or Ctrl+C cancels. The popup fits narrow and short
+terminals, up to its usual 60 columns by 5 rows. Popup and window-launch errors
+appear in the tmux status line. Pi requires a real session ID instead of falling back
 to resuming the original session. Secure Pi processes advertising
 `PI_SAFE_TMUX_RUN` use the host's `~/bin/pi-safe-tmux` bridge and preserve their
 security lane. Older secure Pi processes must be restarted to load that bridge.

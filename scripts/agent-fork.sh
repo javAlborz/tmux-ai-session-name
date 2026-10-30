@@ -114,7 +114,32 @@ if [ -z "$fork_name" ] && [ "$client" != codex ]; then
     exit 0
   fi
   printf -v prompt_cmd '%q --prompt %q' "$self" "$win"
-  tmux display-popup -E -w 60 -h 5 -T 'Branch agent session' "$prompt_cmd" 2>/dev/null
+  # Measure the client that will host the popup, not its pane (which may be
+  # smaller after a split). Keep the normal size on wide terminals and fit
+  # narrow/short clients instead of letting tmux reject the popup silently.
+  popup_client="$(tmux display-message -p '#{client_name}' 2>/dev/null)"
+  read -r popup_width popup_height <<<"$(tmux display-message -c "$popup_client" -p '#{client_width} #{client_height}' 2>/dev/null)"
+  case "$popup_width:$popup_height" in
+    *[!0-9:]*|:*|*:)
+      note "cannot find a terminal for the branch prompt"
+      exit 1
+      ;;
+  esac
+  if [ "$popup_width" -lt 4 ] || [ "$popup_height" -lt 3 ]; then
+    note "terminal too small for the branch prompt"
+    exit 1
+  fi
+  [ "$popup_width" -le 60 ] || popup_width=60
+  [ "$popup_height" -le 5 ] || popup_height=5
+  if ! popup_error="$(tmux display-popup -c "$popup_client" -E -w "$popup_width" -h "$popup_height" \
+    -T 'Branch agent session' "$prompt_cmd" 2>&1)"; then
+    # Closing the popup or Ctrl+C can return a nonzero status without an error.
+    # Those are cancellation; tmux's actual diagnostics should remain visible.
+    if [ -n "$popup_error" ]; then
+      note "branch prompt failed: ${popup_error//$'\n'/ }"
+      exit 1
+    fi
+  fi
   exit 0
 fi
 
@@ -193,7 +218,10 @@ if [ "${AGENT_FORK_DRY_RUN:-}" = "1" ]; then
   exit 0
 fi
 
-tmux new-window -a -t "$target_session" -c "$pane_cwd" "$cmd"
+if ! launch_error="$(tmux new-window -a -t "$target_session" -c "$pane_cwd" "$cmd" 2>&1)"; then
+  note "branch window failed: ${launch_error//$'\n'/ }"
+  exit 1
+fi
 if [ "$client" = codex ] && [ -n "$fork_name" ]; then
   tmux display-message "forked; run /rename $fork_name inside it (codex takes no name flag)"
 fi
