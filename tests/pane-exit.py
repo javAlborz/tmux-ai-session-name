@@ -61,7 +61,7 @@ class PaneExitTests(unittest.TestCase):
         self.assertFalse(self.exited())
 
     def test_other_uid_or_running_shell_is_not_authority(self):
-        with patch.object(core.os, 'getuid', return_value=os.getuid()+1):
+        with patch.object(os, 'getuid', return_value=os.getuid()+1):
             self.assertFalse(self.exited())
         self.stat(state='R')
         self.assertFalse(self.exited())

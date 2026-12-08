@@ -180,7 +180,16 @@ stale lifecycle events and `Status.reconcile(row, event, payload)` to repair
 pane state before window aggregation. Both run under the per-server state lock.
 Adapters can extend `Status.fields` with their pane options; keep `pane_title`
 last so embedded tabs remain part of the title. Lifecycle events receive the
-JSON hook payload. The default adapter preserves hook behavior.
+JSON hook payload.
+
+When a Codex hook calls `status/ai-waiting-set.sh` from the full plugin checkout,
+its native `PermissionRequest` can precede automatic approval. The spinner
+continues until the terminal title or visible approval dialog asks for input.
+The renderer recognizes the session's rollout filename without reading its
+contents. Other clients keep their normal waiting events. Consumers of the
+generic archive can opt in for a known client's permission hook by setting
+`AI_STATUS_PERMISSION_UI=1` on that hook command, or by implementing
+`Status.permission_uses_dialog(payload)` in their adapter.
 
 On Linux, the renderer clears abandoned working/waiting state when tmux reports
 a dead pane with no remaining process, or a known foreground shell has no child

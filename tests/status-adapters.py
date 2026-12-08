@@ -25,6 +25,36 @@ class Adapter(core.Status):
 
 
 class AdapterTests(unittest.TestCase):
+    def test_native_permission_hook_waits_for_a_visible_dialog(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        command = ['tmux', '-S', str(Path(directory.name) / 'socket')]
+        def call(*args):
+            return subprocess.check_output(command + list(args), text=True).strip()
+        def flags():
+            return call('display-message', '-p', '#{@ai-working} #{@ai-waiting}')
+        call('-f', '/dev/null', 'new-session', '-d', '-s', 'fixture', 'sleep 300')
+        self.addCleanup(subprocess.run, command + ['kill-server'], stderr=subprocess.DEVNULL)
+        pane = call('display-message', '-p', '#{pane_id}')
+        status = core.Status(command[2])
+        session = '6524b561-e015-4f34-814f-312e8f11969b'
+        payload = dict(session_id=session, hook_event_name='PermissionRequest',
+                       transcript_path=f'/sessions/rollout-2026-12-08T10-40-21-{session}.jsonl')
+        status.refresh('start', pane)
+        call('select-pane', '-T', '⠋ Fixture')
+        status.refresh('waiting', pane, payload)
+        self.assertEqual(flags(), '1 0')
+        call('select-pane', '-T', '[ ! ] Action Required | Fixture')
+        status.refresh()
+        self.assertEqual(flags(), '1 1')
+        call('select-pane', '-T', '⠹ Fixture')
+        status.refresh('tool', pane, {'tool_use_id': 'result'})
+        self.assertEqual(flags(), '1 0')
+        self.assertEqual(call('show', '-pqv', '-t', pane, status.review_field), '')
+        # A Claude permission hook with the same event name still waits immediately.
+        status.refresh('waiting', pane, dict(payload, transcript_path=f'/projects/{session}.jsonl'))
+        self.assertEqual(flags(), '1 1')
+
     def test_event_rejection_and_reconciliation_before_window_aggregation(self):
         with tempfile.TemporaryDirectory() as directory:
             command = ['tmux', '-S', str(Path(directory) / 'socket')]

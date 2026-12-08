@@ -11,7 +11,7 @@ import subprocess
 import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 
 
 def contents():
@@ -22,6 +22,7 @@ def contents():
     names += [str(p.relative_to(ROOT)) for p in sorted((ROOT / "status").glob("*")) if p.is_file()]
     result = {name: (ROOT / name).read_bytes() for name in names}
     result["scripts/session-name-for-pane.sh"] = (ROOT / "shared/session-name-for-pane.sh").read_bytes()
+    result["status/ai-status.py"] = (ROOT / "shared/renderer.py").read_bytes()
     for name, data in result.items():
         if re.search(rb"codex|claude|ufst|ccta", name.encode() + data, re.I):
             raise ValueError("Non-generic content in " + name)
