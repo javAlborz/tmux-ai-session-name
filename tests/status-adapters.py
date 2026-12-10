@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('status', str(ROOT / 'status/ai-status.py'))
@@ -25,6 +26,30 @@ class Adapter(core.Status):
 
 
 class AdapterTests(unittest.TestCase):
+    def test_final_title_written_between_snapshot_and_exit_stays_idle(self):
+        with tempfile.TemporaryDirectory() as directory:
+            command = ['tmux', '-S', str(Path(directory) / 'socket')]
+            def call(*args):
+                return subprocess.check_output(command + list(args), text=True).strip()
+            call('-f', '/dev/null', 'new-session', '-d', '-s', 'fixture', 'sleep 300')
+            self.addCleanup(subprocess.run, command + ['kill-server'], stderr=subprocess.DEVNULL)
+            pane = call('display-message', '-p', '#{pane_id}')
+            status = core.Status(command[2])
+            call('select-pane', '-T', 'Shell')
+            status.refresh('start', pane)
+
+            def exit_after_snapshot(row):
+                call('select-pane', '-t', row['pane_id'], '-T', '⠋ Finished task')
+                return True
+
+            with patch.object(core.renderer, 'pane_exited', side_effect=exit_after_snapshot):
+                status.refresh()
+            # The next poll sees an unrelated command and the agent's final title.
+            status.refresh()
+            self.assertEqual(call('display-message', '-p', '#{@ai-pane-working} #{@ai-working}'), '0 0')
+            status.refresh('start', pane)
+            self.assertEqual(call('display-message', '-p', '#{@ai-working}'), '1')
+
     def test_native_permission_hook_waits_for_a_visible_dialog(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

@@ -135,6 +135,23 @@ class Status:
             fcntl.flock(lock, fcntl.LOCK_EX)
             self._refresh(event, pane, payload or {}, frame)
 
+    def exited_titles(self, panes):
+        exited = {pane: row for pane, row in panes.items() if pane_exited(row)}
+        if not exited:
+            return {}
+        # A process can set its final title and exit after the first pane snapshot.
+        # Read all final titles in one tmux call after observing the process exits.
+        titles = {}
+        for line in self.call("list-panes", "-a", "-F", "#{pane_id}\t#{pane_pid}\t#{pane_title}").splitlines():
+            fields = line.split("\t", 2)
+            if len(fields) != 3:
+                continue
+            pane, pid, title = fields
+            row = exited.get(pane)
+            if row and row["pane_pid"] == pid and (title == row["pane_title"] or pane_exited(row)):
+                titles[pane] = title
+        return titles
+
     def _refresh(self, event, target, payload, frame):
         self.changes = []
         rows = self.call("list-panes", "-a", "-F", "\t".join("#{" + field + "}" for field in self.fields)).splitlines()
@@ -217,11 +234,12 @@ class Status:
                 self.set(row, "@ai-pane-attn", 0)
 
         aggregate = {wid: dict(working=0, waiting=0, unread=0, attn=0) for wid in windows}
+        exited_titles = self.exited_titles(panes)
         for pane, row in panes.items():
             self.reconcile(row, applied_event if pane == target else "refresh", payload if pane == target else {})
-            title = row["pane_title"]
+            title = exited_titles.get(pane, row["pane_title"])
             title_hash = hashlib.sha256(title.encode()).hexdigest()
-            exited = pane_exited(row)
+            exited = pane in exited_titles
             if exited:
                 self.set(row, self.review_field, "")
                 for flag in ("working", "waiting", "attn", "attn-prev"):
