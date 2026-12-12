@@ -50,9 +50,9 @@ class IdentityTests(unittest.TestCase):
             self.db.execute("update threads set thread_source=? where id=?", (thread_source, ident))
         self.db.commit()
 
-    def opened(self, ident, fd=7, source="cli", parent=None):
+    def opened(self, ident, fd=7, source="cli", parent=None, **metadata):
         file = self.home / "sessions" / f"rollout-2026-09-10T00-00-00-{ident}.jsonl"
-        file.write_text(json.dumps({"type": "session_meta", "payload": {"id": ident, "cwd": str(self.root), "source": source, "forked_from_id": parent}}) + "\n")
+        file.write_text(json.dumps({"type": "session_meta", "payload": {"id": ident, "cwd": str(self.root), "source": source, "forked_from_id": parent, **metadata}}) + "\n")
         link = self.proc / f"101/fd/{fd}"
         link.unlink(missing_ok=True)
         link.symlink_to(file)
@@ -151,6 +151,26 @@ class IdentityTests(unittest.TestCase):
         self.classify(CHILD, '{"subagent":{"other":"guardian"}}', modern=False)
         self.rows = f"100 1 bash bash\n101 100 codex codex resume {CHILD}"
         self.assertNotEqual(self.resolve().returncode, 0)
+
+    def test_tui_user_rollout_with_vscode_source(self):
+        self.thread(LIVE, "ticket")
+        self.opened(LIVE, source="vscode", originator="codex-tui", thread_source="user")
+        self.assertEqual(self.resolve().stdout.rstrip("\n"), f"{LIVE}\tticket\tlive")
+        self.opened(LIVE, source="vscode", originator="codex-tui", thread_source="guardian_review")
+        self.assertEqual(self.resolve().stdout.rstrip("\n"), "\t\tambiguous")
+
+    def test_require_positive_tui_user_metadata_on_vscode_rollouts(self):
+        self.thread(LIVE, "ticket")
+        for source, metadata in (
+            ("vscode", {"originator": "codex-tui"}),
+            ("vscode", {"thread_source": "user"}),
+            ("vscode", {"thread_source": "user", "originator": "other-client"}),
+            ("cli", {"thread_source": "guardian_review"}),
+            ("exec", {"thread_source": "subagent"}),
+        ):
+            with self.subTest(source=source, metadata=metadata):
+                self.opened(LIVE, source=source, **metadata)
+                self.assertEqual(self.resolve().stdout.rstrip("\n"), "\t\tambiguous")
 
     def test_auxiliary_live_record_cannot_supply_display_name(self):
         self.thread(CHILD, "Guardian review")

@@ -181,7 +181,12 @@ def main():
                     continue
                 # Subagents/compaction workers can keep their own rollout open
                 # in the same process. They are not the user's current session.
-                if header.get("source", "cli") not in ("cli", "exec"):
+                source = header.get("source", "cli")
+                tui_user = (source == "vscode" and header.get("originator") == "codex-tui"
+                            and header.get("thread_source") == "user")
+                if header.get("thread_source") not in (None, "user"):
+                    continue
+                if source not in ("cli", "exec") and not tui_user:
                     continue
                 candidates[ident] = home
                 parent = header.get("forked_from_id")
