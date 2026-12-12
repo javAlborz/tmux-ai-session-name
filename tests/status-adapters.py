@@ -72,9 +72,12 @@ class AdapterTests(unittest.TestCase):
         call('select-pane', '-T', '[ ! ] Action Required | Fixture')
         status.refresh()
         self.assertEqual(flags(), '1 1')
+        pid = call('display-message', '-p', '#{pane_pid}')
+        self.assertRegex(call('display-message', '-p', '#{@ai-pane-status}'), rf'^1:{pid}:\d+:110$')
         call('select-pane', '-T', '⠹ Fixture')
         status.refresh('tool', pane, {'tool_use_id': 'result'})
         self.assertEqual(flags(), '1 0')
+        self.assertRegex(call('display-message', '-p', '#{@ai-pane-status}'), rf'^1:{pid}:\d+:010$')
         self.assertEqual(call('show', '-pqv', '-t', pane, status.review_field), '')
         # A Claude permission hook with the same event name still waits immediately.
         status.refresh('waiting', pane, dict(payload, transcript_path=f'/projects/{session}.jsonl'))

@@ -23,7 +23,7 @@ def shell_join(args):
 FIELDS = ["pane_id", "window_id", "pane_pid", "pane_dead", "pane_active", "pane_height", "window_active", "session_name",
           "@ai-pane-working", "@ai-pane-waiting", "@ai-pane-unread", "@ai-pane-attn",
           "@ai-pane-review-id", "@ai-pane-attn-prev", "@ai-pane-waiting-id", "@ai-pane-exited-title", "@ai-status-version",
-          "@ai-working", "@ai-waiting", "@ai-unread", "@ai-attn", "pane_title"]
+          "@ai-working", "@ai-waiting", "@ai-unread", "@ai-attn", "@ai-pane-status", "pane_title"]
 
 
 SHELLS = {"bash", "sh", "dash", "zsh", "fish", "ksh", "mksh"}
@@ -268,11 +268,18 @@ class Status:
             working = braille or row["@ai-pane-working"] == "1"
             if question_working is not None:
                 working = question_working
+            waiting = attention or row["@ai-pane-waiting"] == "1" or (
+                not exited and self.review_visible(row, title))
+            unread = row["@ai-pane-unread"] == "1"
+            # Keep effective flags together, including the ones hidden by a
+            # higher priority marker. Limit writes on fast animation ticks.
+            stamp = int(now) // 5 * 5
+            self.set(row, "@ai-pane-status",
+                     f"1:{row['pane_pid']}:{stamp}:{int(waiting)}{int(working)}{int(unread)}")
             state = aggregate[row["window_id"]]
             state["working"] |= int(working)
-            state["waiting"] |= int(attention or row["@ai-pane-waiting"] == "1" or
-                                    (not exited and self.review_visible(row, title)))
-            state["unread"] |= int(row["@ai-pane-unread"] == "1")
+            state["waiting"] |= int(waiting)
+            state["unread"] |= int(unread)
             state["attn"] |= int(row["@ai-pane-attn"] == "1")
         for wid, state in aggregate.items():
             for flag, value in state.items():
