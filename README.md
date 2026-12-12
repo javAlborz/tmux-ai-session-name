@@ -175,6 +175,16 @@ never forks a real agent session.
 
 ### Status adapters
 
+Read `#{@ai-pane-status}` to observe the effective flags for each pane
+without selecting it. Version 1 uses `1:PID:SECONDS:WWU`. The PID is
+`pane_pid`, the timestamp is Unix time rounded down to five seconds,
+and the last three bits mean waiting, working and unread in that order.
+The flags include title and dialog corrections and can overlap. Treat
+unknown versions, mismatched PIDs, future timestamps and samples more
+than 20 seconds old as unknown. These observations cannot identify a
+conversation or authorize input. Reading them does not acknowledge output.
+
+
 The shared renderer exposes `Status.accept_event(row, event, payload)` to reject
 stale lifecycle events and `Status.reconcile(row, event, payload)` to repair
 pane state before window aggregation. Both run under the per-server state lock.
